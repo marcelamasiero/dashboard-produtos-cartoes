@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Produtos financeiros do Cartão Aurora</title>
+<meta name="claude:search" content="Dashboard de produtos financeiros de um cartão fictício (parcelamento da fatura, rotativo, crédito e empréstimo pessoal, saque) na visão transacional, no formato de um web app do Google Apps Script. Mostra valor contratado, carteira, taxa, prazo, receita, margem financeira, inadimplência, real x orçado, comparação com o ano anterior e acumulado no ano, com filtros por produto, canal e faixa de risco. Dados fictícios.">
+<style>
+  .viz-root {
+    color-scheme: light;
+    --plano: #f6f7f9;
+    --superficie: #ffffff;
+    --texto: #191919;
+    --texto-2: #666666;
+    --grade: #e7e7e7;
+    --eixo: #c2c2c2;
+    --borda: rgba(11, 11, 11, 0.10);
+    --serie-1: #257de0;
+    --serie-2: #f47230;
+    --anterior: #8a8f98;
+    --seq-claro: #cce3fd;
+    --seq-escuro: #1757ac;
+    --texto-calor: #ffffff;
+    --bom: #006c10;
+    --critico: #dc3c3d;
+    --negativo: #ec4647;
+    --subtotal: #1757ac;
+    --p1: #257de0; --p2: #f47230; --p3: #00b894; --p4: #f2a600; --p5: #ee7fac;
+    --st-bom: #0aac23; --st-atencao: #fbb315; --st-critico: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --plano: #0b0b0b; --superficie: #191919; --texto: #efefef; --texto-2: #9c9c9c;
+      --grade: #303030; --eixo: #474747; --borda: rgba(255, 255, 255, 0.10);
+      --serie-1: #338ced; --serie-2: #e76624; --anterior: #8d8d8d;
+      --seq-claro: #1d2a3a; --seq-escuro: #6aabf1; --texto-calor: #0b0b0b;
+      --bom: #53c556; --critico: #eb6263; --negativo: #eb6263; --subtotal: #6aabf1;
+      --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05; --p5: #e24d8b;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --plano: #0b0b0b; --superficie: #191919; --texto: #efefef; --texto-2: #9c9c9c;
+    --grade: #303030; --eixo: #474747; --borda: rgba(255, 255, 255, 0.10);
+    --serie-1: #338ced; --serie-2: #e76624; --anterior: #8d8d8d;
+    --seq-claro: #1d2a3a; --seq-escuro: #6aabf1; --texto-calor: #0b0b0b;
+    --bom: #53c556; --critico: #eb6263; --negativo: #eb6263; --subtotal: #6aabf1;
+      --p1: #338ced; --p2: #e76624; --p3: #00a888; --p4: #d28e05; --p5: #e24d8b;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; }
+  .viz-root {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--plano); color: var(--texto);
+    min-height: 100vh; padding: 24px clamp(12px, 3vw, 40px) 40px;
+    font-size: 14px; line-height: 1.45;
+  }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-end; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; }
+  .sub { color: var(--texto-2); margin: 0; }
+  .controles { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .abas { display: inline-flex; background: var(--superficie); border: 1px solid var(--borda); border-radius: 10px; padding: 3px; }
+  .abas button { border: 0; background: transparent; color: var(--texto-2); padding: 7px 14px; border-radius: 7px; font: inherit; cursor: pointer; }
+  .abas button[aria-pressed="true"] { background: var(--serie-1); color: #fff; font-weight: 600; }
+  select { font: inherit; color: var(--texto); background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; padding: 7px 10px; }
+  .grade-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .cartao { background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; padding: 18px 20px; }
+  .cartao h2 { font-size: 15px; margin: 0 0 2px; font-weight: 650; }
+  .cartao .nota { color: var(--texto-2); font-size: 12.5px; margin: 0 0 14px; }
+  .topo-cartao { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+  .topo-cartao select { font-size: 12.5px; padding: 5px 8px; }
+  .kpi { padding: 14px 16px; }
+  .kpi .rotulo { color: var(--texto-2); font-size: 12.5px; }
+  .kpi .valor { font-size: 24px; font-weight: 650; margin: 2px 0 4px; }
+  .kpi .linha { font-size: 12px; color: var(--texto-2); }
+  .kpi .linha b { font-weight: 600; }
+  .sobe { color: var(--bom); }
+  .desce { color: var(--critico); }
+  .neutro { color: var(--texto-2); }
+  .linha2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+  .linha2b { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+  @media (max-width: 900px) { .linha2, .linha2b { grid-template-columns: 1fr; } }
+  .destaques ul { margin: 0; padding-left: 18px; }
+  .destaques li { margin: 6px 0; }
+  .destaques li.alerta::marker { color: var(--critico); }
+  /* real x orçado */
+  .bala { display: grid; grid-template-columns: 170px minmax(0, 1fr) 128px; gap: 10px; align-items: center; padding: 6px 0; }
+  .bala-trilho { position: relative; height: 22px; }
+  .bala-real { position: absolute; left: 0; top: 3px; bottom: 3px; background: var(--serie-1); border-radius: 0 4px 4px 0; }
+  .bala-orc { position: absolute; top: -2px; bottom: -2px; width: 0; border-left: 2px solid var(--texto); }
+  .bala-num { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .bala-num small { display: block; font-size: 11.5px; }
+  @media (max-width: 600px) {
+    .bala { grid-template-columns: minmax(0, 1fr) 110px; row-gap: 4px; }
+    .bala-trilho { grid-column: 1 / -1; grid-row: 2; }
+    .bala-num { grid-column: 2; grid-row: 1; }
+  }
+  .legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--texto-2); margin: 0 0 8px; }
+  .legenda .chave { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--c); vertical-align: middle; margin-right: 6px; }
+  .legenda .chave.tracejada { border-top-style: dashed; }
+  .legenda .chave.caixa { height: 10px; border: 0; background: var(--c); border-radius: 3px; width: 10px; }
+  .legenda .chave.marca { height: 12px; width: 0; border-top: 0; border-left: 2px solid var(--texto); }
+  /* cascata */
+  .cascata { display: grid; grid-template-columns: 160px minmax(0, 1fr) 118px; gap: 10px; align-items: center; padding: 6px 0; }
+  .cascata-trilho { position: relative; height: 24px; }
+  .cascata-barra { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+  .cascata-num { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .cascata-num small { display: block; color: var(--texto-2); font-size: 11.5px; }
+  .cascata .nome.total { font-weight: 650; }
+  /* gráficos */
+  .grafico { position: relative; }
+  .grafico svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .grafico text { fill: var(--texto-2); font-size: 11px; font-family: inherit; }
+  .grafico .linha-grade { stroke: var(--grade); stroke-width: 1; }
+  .grafico .linha-base { stroke: var(--eixo); stroke-width: 1; }
+  .grafico .serie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .grafico .mira { stroke: var(--texto-2); stroke-width: 1; }
+  .grafico .ponto { stroke: var(--superficie); stroke-width: 2; }
+  .grafico .rotulo-serie { font-size: 11px; fill: var(--texto); }
+  .dica { position: absolute; pointer-events: none; background: var(--superficie); border: 1px solid var(--borda); border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 5; }
+  .dica .tracinho { display: inline-block; width: 12px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+  /* tabelas */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: right; color: var(--texto-2); font-weight: 500; padding: 6px; border-bottom: 1px solid var(--eixo); vertical-align: bottom; }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 6px; border-bottom: 1px solid var(--grade); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td:first-child { white-space: normal; }
+  tr.total td { font-weight: 650; border-top: 1px solid var(--eixo); }
+  td.calor { border-radius: 4px; }
+  .rolagem { overflow-x: auto; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--texto-2); font-size: 12px; }
+  .linha3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .grade-metas { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .meta { text-align: center; }
+  .meta-nome { font-weight: 600; font-size: 13.5px; }
+  .meta svg { max-width: 240px; margin: 0 auto; }
+  .meta-status { font-size: 12.5px; font-weight: 600; }
+  .meta-valores { font-size: 12px; color: var(--texto-2); }
+  .grafico .trilho-meta { fill: none; stroke: var(--grade); stroke-width: 16; stroke-linecap: round; }
+  .grafico .arco-meta { fill: none; stroke-width: 16; stroke-linecap: round; }
+  .grafico .marca-meta { stroke: var(--texto); stroke-width: 2.5; }
+  .grafico .rotulo-meta { font-size: 10.5px; fill: var(--texto-2); }
+  .grafico .valor-meta { font-size: 30px; font-weight: 650; fill: var(--texto); }
+  .grafico .ponteiro { stroke: var(--texto); stroke-width: 2.5; stroke-linecap: round; }
+  .grafico .eixo-ponteiro { fill: var(--texto); }
+  .grafico .area { stroke: var(--superficie); stroke-width: 1.5; stroke-linejoin: round; }
+  .grafico .bolha { stroke: var(--superficie); stroke-width: 2; opacity: 0.88; }
+  .grafico .bolha.apagada { opacity: 0.25; }
+  .halter { display: grid; grid-template-columns: 170px minmax(0, 1fr) 118px; gap: 10px; align-items: center; padding: 7px 0; }
+  .halter-trilho { position: relative; height: 16px; }
+  .halter-linha { position: absolute; top: 7px; height: 2px; background: var(--eixo); }
+  .halter-ponto { position: absolute; top: 2px; width: 12px; height: 12px; border-radius: 50%; margin-left: -6px; box-shadow: 0 0 0 2px var(--superficie); }
+  @media (max-width: 600px) {
+    .halter { grid-template-columns: minmax(0, 1fr) 110px; row-gap: 4px; }
+    .halter-trilho { grid-column: 1 / -1; grid-row: 2; }
+    .halter .bala-num { grid-column: 2; grid-row: 1; }
+  }
+  footer { color: var(--texto-2); font-size: 12px; margin-top: 18px; }
+  .carregando { padding: 60px 0; text-align: center; color: var(--texto-2); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <div>
+      <h1>Produtos financeiros do Cartão Aurora</h1>
+      <p class="sub" id="subtitulo">Visão transacional · dados fictícios</p>
+    </div>
+    <div class="controles">
+      <div class="abas" role="group" aria-label="Período">
+        <button data-visao="mes" aria-pressed="false">Mês</button>
+        <button data-visao="ytd" aria-pressed="true">Acumulado no ano</button>
+        <button data-visao="12m" aria-pressed="false">12 meses</button>
+      </div>
+      <select id="filtroMes" aria-label="Mês de referência"></select>
+      <select id="filtroProduto" aria-label="Produto"></select>
+      <select id="filtroCanal" aria-label="Canal de contratação"></select>
+      <select id="filtroRisco" aria-label="Faixa de risco"></select>
+    </div>
+  </header>
+
+  <div id="conteudo"><div class="carregando">Carregando os dados…</div></div>
+
+  <footer>Projeto de portfólio de Marcela Masiero. Banco, cartão, produtos e números são fictícios.</footer>
+</div>
+
+<script>
+/**
+ * Dados.gs
+ * Gera os dados FICTÍCIOS do dashboard de produtos financeiros do Cartão Aurora
+ * (banco e cartão inventados), na visão transacional: 24 meses de contratações,
+ * carteira, juros, custo de captação, perdas e orçamento.
+ *
+ * JavaScript puro, sem serviços do Apps Script, para rodar no servidor do Apps
+ * Script e também no navegador (versão de demonstração).
+ *
+ * Cada linha é um mês x produto x canal x faixa de risco. Em produção, essas
+ * linhas viriam de uma consulta ao BigQuery (veja Code.gs).
+ */
+
+var PRODUTOS_CONFIG = {
+  mesFinal: '2026-11',
+  meses: 24,
+  semente: 20261121,
+  custoCaptacaoMes: 0.0115, // custo do dinheiro para o banco, % ao mês sobre a carteira
+
+  produtos: [
+    // contratado: R$ por mês no início da série; taxa: % a.m.; prazo: meses;
+    // pd: perda mensal sobre a carteira; inad: % da carteira com 90+ dias de atraso;
+    // crescimento: variação anual do volume; sazon: efeito por mês (jan..dez)
+    { nome: 'Parcelamento da fatura', contratado: 42e6, ticket: 2400, taxa: 0.085, prazo: 10, pd: 0.011, inad: 0.085, crescimento: 0.14,
+      sazon: [1.25, 1.12, 0.98, 0.95, 0.96, 0.97, 0.98, 0.97, 0.95, 0.97, 1.00, 1.10] },
+    { nome: 'Rotativo', contratado: 58e6, ticket: 1700, taxa: 0.142, prazo: 2, pd: 0.032, inad: 0.24, crescimento: -0.06,
+      sazon: [1.22, 1.15, 1.00, 0.97, 0.96, 0.95, 0.96, 0.95, 0.94, 0.96, 0.99, 1.05] },
+    { nome: 'Crédito pessoal no cartão', contratado: 26e6, ticket: 3600, taxa: 0.064, prazo: 12, pd: 0.008, inad: 0.062, crescimento: 0.27,
+      sazon: [1.08, 1.04, 1.00, 0.98, 1.00, 1.02, 0.99, 0.98, 0.97, 0.99, 1.01, 0.95] },
+    { nome: 'Empréstimo pessoal', contratado: 31e6, ticket: 6200, taxa: 0.048, prazo: 24, pd: 0.006, inad: 0.055, crescimento: 0.09,
+      sazon: [1.18, 1.10, 1.02, 0.97, 0.95, 1.06, 0.98, 0.96, 0.95, 0.96, 0.97, 0.90] },
+    { nome: 'Saque no crédito', contratado: 7e6, ticket: 850, taxa: 0.128, prazo: 6, pd: 0.021, inad: 0.16, crescimento: 0.03,
+      sazon: [1.10, 1.05, 1.00, 0.98, 0.98, 0.99, 1.00, 0.99, 0.98, 0.99, 1.00, 0.95] }
+  ],
+
+  canais: [
+    { nome: 'App', parcela: 0.60, taxa: 0.97 },
+    { nome: 'Central de atendimento', parcela: 0.25, taxa: 1.03 },
+    { nome: 'Lojas parceiras', parcela: 0.15, taxa: 1.05 }
+  ],
+
+  riscos: [
+    { nome: 'Risco baixo', parcela: 0.45, taxa: 0.80, pd: 0.40, inad: 0.45 },
+    { nome: 'Risco médio', parcela: 0.35, taxa: 1.00, pd: 1.00, inad: 1.00 },
+    { nome: 'Risco alto',  parcela: 0.20, taxa: 1.35, pd: 2.70, inad: 2.30 }
+  ],
+
+  // Meta de volume para 2026 em relação a 2025, por produto (o orçamento)
+  metaVolume2026: {
+    'Parcelamento da fatura': 0.16,
+    'Rotativo': 0.00,
+    'Crédito pessoal no cartão': 0.35,
+    'Empréstimo pessoal': 0.08,
+    'Saque no crédito': 0.05
+  }
+};
+
+function gerarDadosFicticios() {
+  var cfg = PRODUTOS_CONFIG;
+  var rnd = criarAleatorio_(cfg.semente);
+  var meses = listaMeses_(cfg.mesFinal, cfg.meses);
+  var linhas = [];
+  var realProdutoMes = {}; // para montar o orçamento
+
+  cfg.produtos.forEach(function (p) {
+    cfg.canais.forEach(function (c) {
+      cfg.riscos.forEach(function (r) {
+        var fracao = c.parcela * r.parcela;
+        var amort = 1 / p.prazo;
+        // carteira inicial em regime: originação / amortização
+        var saldo = p.contratado * fracao / amort;
+        var inadAtual = p.inad * r.inad;
+
+        meses.forEach(function (m, i) {
+          var mes = +m.slice(5, 7);
+          var anos = i / 12;
+          var volume = p.contratado * fracao * Math.pow(1 + p.crescimento, anos) * p.sazon[mes - 1] * (1 + normal_(rnd) * 0.035);
+          var taxa = p.taxa * c.taxa * r.taxa * (1 + normal_(rnd) * 0.01);
+          // inadimplência anda devagar; no rotativo, a regra que limitou os juros reduz a perda com o tempo
+          var alvoInad = p.inad * r.inad * (p.nome === 'Rotativo' ? 1 - 0.10 * anos : 1);
+          inadAtual = inadAtual * 0.85 + alvoInad * 0.15 + normal_(rnd) * 0.002 * r.inad;
+
+          var saldoAnterior = saldo;
+          saldo = saldo * (1 - amort) + volume;
+          var saldoMedio = (saldo + saldoAnterior) / 2;
+          var juros = saldoMedio * taxa * (1 - inadAtual); // carteira em atraso não gera receita
+          var captacao = saldoMedio * cfg.custoCaptacaoMes;
+          var perdas = saldoMedio * p.pd * r.pd * (1 + normal_(rnd) * 0.08);
+          var novos = Math.round(volume / (p.ticket * (1 + normal_(rnd) * 0.03)));
+          var ativos = Math.round(saldo / (p.ticket * 0.7 * Math.min(p.prazo, 6) / 2 + p.ticket * 0.3));
+
+          linhas.push({
+            m: m, produto: p.nome, canal: c.nome, risco: r.nome,
+            novos: novos, ativos: ativos,
+            contratado: arred_(volume), saldo: arred_(saldo),
+            juros: arred_(juros), captacao: arred_(captacao), perdas: arred_(perdas),
+            vencido90: arred_(saldo * Math.max(0, inadAtual)),
+            taxaXvalor: arred_(taxa * volume * 10000) / 10000, // para a taxa média ponderada pelo valor
+            prazoXvalor: arred_(p.prazo * (r.nome === 'Risco alto' ? 0.9 : 1) * volume)
+          });
+
+          var k = p.nome + '|' + m;
+          if (!realProdutoMes[k]) realProdutoMes[k] = { contratado: 0, saldo: 0, juros: 0, captacao: 0, perdas: 0 };
+          var t = realProdutoMes[k];
+          t.contratado += volume; t.saldo += saldo; t.juros += juros; t.captacao += captacao; t.perdas += perdas;
+        });
+      });
+    });
+  });
+
+  // Orçamento 2026: 2025 realizado x (1 + meta), com o mesmo desenho de margem
+  var orcado = [];
+  cfg.produtos.forEach(function (p) {
+    for (var mes = 1; mes <= 12; mes++) {
+      var mm = (mes < 10 ? '0' : '') + mes;
+      var base = realProdutoMes[p.nome + '|2025-' + mm];
+      if (!base) continue;
+      var meta = 1 + cfg.metaVolume2026[p.nome];
+      var metaCarteira = 1 + cfg.metaVolume2026[p.nome] * 0.8;
+      var margem = (base.juros - base.captacao) * metaCarteira;
+      orcado.push({
+        m: '2026-' + mm, produto: p.nome,
+        contratado: arred_(base.contratado * meta),
+        saldo: arred_(base.saldo * metaCarteira),
+        juros: arred_(base.juros * metaCarteira),
+        margem: arred_(margem),
+        margemAP: arred_(margem - base.perdas * metaCarteira * 0.95)
+      });
+    }
+  });
+
+  return {
+    mesFinal: cfg.mesFinal,
+    produtos: cfg.produtos.map(function (p) { return p.nome; }),
+    canais: cfg.canais.map(function (c) { return c.nome; }),
+    riscos: cfg.riscos.map(function (r) { return r.nome; }),
+    linhas: linhas,
+    orcado: orcado
+  };
+}
+
+/* ------------------------------------------------------------ auxiliares */
+
+function listaMeses_(final, n) {
+  var ano = +final.slice(0, 4), mes = +final.slice(5, 7);
+  var lista = [];
+  for (var i = 0; i < n; i++) {
+    lista.unshift(ano + '-' + (mes < 10 ? '0' : '') + mes);
+    mes--; if (mes === 0) { mes = 12; ano--; }
+  }
+  return lista;
+}
+
+function arred_(x) { return Math.round(x * 100) / 100; }
+
+function criarAleatorio_(semente) {
+  var a = semente >>> 0;
+  return function () { // mulberry32
+    a = (a + 0x6D2B79F5) >>> 0;
+    var t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function normal_(rnd) {
+  var u = 1 - rnd(), v = rnd();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+</script>
+<script>
+(function () {
+  'use strict';
+
+  var DADOS = null;
+  var estado = { visao: 'ytd', ref: null, produto: 'todos', canal: 'todos', risco: 'todos', metricaOrc: 'contratado', metricaEvol: 'contratado', metricaMes: 'contratado', formaMes: 'acumulado', metricaArea: 'saldo' };
+  var MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  var FLUXOS = ['novos', 'contratado', 'juros', 'captacao', 'perdas', 'taxaXvalor', 'prazoXvalor'];
+  var ESTOQUES = ['ativos', 'saldo', 'vencido90'];
+
+  var METRICAS = {
+    contratado: { nome: 'Valor contratado', fmt: reais, orc: true },
+    juros: { nome: 'Receita de juros', fmt: reais, orc: true },
+    margem: { nome: 'Margem financeira', fmt: reais, orc: true },
+    margemAP: { nome: 'Margem após perdas', fmt: reais, orc: true },
+    saldo: { nome: 'Saldo da carteira', fmt: reais, orc: true, estoque: true },
+    inad: { nome: 'Inadimplência 90+', fmt: function (v) { return pct(v); }, taxa: true, estoque: true }
+  };
+
+  /* ---------------------------------------------------------- formatação */
+  function num(v, casas) { return v.toLocaleString('pt-BR', { minimumFractionDigits: casas || 0, maximumFractionDigits: casas || 0 }); }
+  function reais(v) {
+    var a = Math.abs(v), s = v < 0 ? '−' : '';
+    if (a >= 1e9) return s + 'R$ ' + num(a / 1e9, 2) + ' bi';
+    if (a >= 1e6) return s + 'R$ ' + num(a / 1e6, 1) + ' mi';
+    if (a >= 1e3) return s + 'R$ ' + num(a / 1e3, 0) + ' mil';
+    return s + 'R$ ' + num(a, 0);
+  }
+  function pct(v, casas) { return num(v * 100, casas == null ? 1 : casas) + '%'; }
+  function inteiro(v) { return num(Math.round(v), 0); }
+  function mesBR(m) { return MESES[+m.slice(5, 7) - 1] + '/' + m.slice(2, 4); }
+  function mesesAtras(m, n) {
+    var a = +m.slice(0, 4), b = +m.slice(5, 7) - n;
+    while (b < 1) { b += 12; a--; }
+    return a + '-' + (b < 10 ? '0' : '') + b;
+  }
+  function el(tag, attrs, filhos) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'texto') e.textContent = attrs[k];
+      else if (k === 'classe') e.className = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    });
+    (filhos || []).forEach(function (f) { if (f) e.appendChild(typeof f === 'string' ? document.createTextNode(f) : f); });
+    return e;
+  }
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    return e;
+  }
+
+  /* ---------------------------------------------------------- períodos e agregação */
+  function mesesDoPeriodo(visao, ref) {
+    if (visao === 'mes') return [ref];
+    var n = visao === 'ytd' ? +ref.slice(5, 7) : 12;
+    var lista = [];
+    for (var i = n - 1; i >= 0; i--) lista.push(mesesAtras(ref, i));
+    return lista;
+  }
+  function anoAntes(meses) { return meses.map(function (m) { return mesesAtras(m, 12); }); }
+  function nomePeriodo(meses) {
+    return meses.length === 1 ? mesBR(meses[0]) : mesBR(meses[0]) + ' a ' + mesBR(meses[meses.length - 1]);
+  }
+
+  function filtrar(linhas, extra) {
+    var f = Object.assign({ produto: estado.produto, canal: estado.canal, risco: estado.risco }, extra || {});
+    return linhas.filter(function (l) {
+      return (f.produto === 'todos' || l.produto === f.produto) &&
+             (f.canal === 'todos' || l.canal === f.canal) &&
+             (f.risco === 'todos' || l.risco === f.risco);
+    });
+  }
+
+  /** Fluxos somam no período; estoques (carteira, contratos, atraso) são o retrato do último mês. */
+  function agregar(linhas, meses) {
+    var t = { n: meses.length };
+    FLUXOS.concat(ESTOQUES).forEach(function (c) { t[c] = 0; });
+    var ultimo = meses[meses.length - 1], dentro = {};
+    meses.forEach(function (m) { dentro[m] = true; });
+    linhas.forEach(function (l) {
+      if (!dentro[l.m]) return;
+      FLUXOS.forEach(function (c) { t[c] += l[c]; });
+      if (l.m === ultimo) ESTOQUES.forEach(function (c) { t[c] += l[c]; });
+    });
+    t.margem = t.juros - t.captacao;
+    t.margemAP = t.margem - t.perdas;
+    t.taxa = t.contratado ? t.taxaXvalor / t.contratado : 0;
+    t.prazo = t.contratado ? t.prazoXvalor / t.contratado : 0;
+    t.inad = t.saldo ? t.vencido90 / t.saldo : 0;
+    t.spread = t.saldo ? t.margemAP / t.saldo * 12 / meses.length : 0; // margem após perdas sobre a carteira, ao ano
+    return t;
+  }
+
+  /** O orçamento é por produto e só existe para 2026: some se o filtro for de canal ou risco. */
+  function orcamento(meses, produto) {
+    if (estado.canal !== 'todos' || estado.risco !== 'todos') return null;
+    var dentro = {};
+    meses.forEach(function (m) { dentro[m] = true; });
+    var t = { contratado: 0, juros: 0, margem: 0, margemAP: 0, saldo: 0 }, achou = {};
+    DADOS.orcado.forEach(function (o) {
+      if (!dentro[o.m] || (produto !== 'todos' && o.produto !== produto)) return;
+      achou[o.m] = true;
+      t.contratado += o.contratado; t.juros += o.juros; t.margem += o.margem; t.margemAP += o.margemAP;
+      if (o.m === meses[meses.length - 1]) t.saldo += o.saldo;
+    });
+    return meses.every(function (m) { return achou[m]; }) ? t : null;
+  }
+
+  /* ---------------------------------------------------------- render */
+  function render() {
+    var meses = mesesDoPeriodo(estado.visao, estado.ref);
+    var mesesAnt = anoAntes(meses);
+    var linhas = filtrar(DADOS.linhas);
+    var atual = agregar(linhas, meses), ant = agregar(linhas, mesesAnt);
+    var orc = orcamento(meses, estado.produto);
+    var mom = estado.visao === 'mes' ? agregar(linhas, [mesesAtras(estado.ref, 1)]) : null;
+
+    var cont = document.getElementById('conteudo');
+    cont.innerHTML = '';
+    cont.appendChild(blocoKpis(atual, ant, orc, mom, meses, mesesAnt));
+
+    cont.appendChild(blocoMetas());
+
+    var l1 = el('div', { classe: 'linha2' });
+    l1.appendChild(blocoRealOrcadoMensal());
+    l1.appendChild(blocoDestaques(atual, ant, orc, meses, mesesAnt));
+    cont.appendChild(l1);
+
+    cont.appendChild(blocoArea());
+
+    var l2 = el('div', { classe: 'linha2b' });
+    l2.appendChild(blocoRealOrcado(meses));
+    l2.appendChild(blocoCascata(atual, meses));
+    cont.appendChild(l2);
+
+    var l3 = el('div', { classe: 'linha3' });
+    l3.appendChild(blocoRiscoRetorno(meses));
+    l3.appendChild(blocoCarteiraMargem(meses));
+    l3.appendChild(blocoEvolucao());
+    cont.appendChild(l3);
+
+    cont.appendChild(blocoTabela('Rentabilidade por produto', 'produto', meses, mesesAnt, true));
+    var l4 = el('div', { classe: 'linha2b' });
+    l4.appendChild(blocoTabela('Por canal de contratação', 'canal', meses, mesesAnt, false));
+    l4.appendChild(blocoTabela('Por faixa de risco', 'risco', meses, mesesAnt, false));
+    cont.appendChild(l4);
+
+    document.getElementById('subtitulo').textContent = 'Visão transacional · ' + nomePeriodo(meses) +
+      ' · comparação com ' + nomePeriodo(mesesAnt) + ' · dados fictícios';
+  }
+
+  /* ---------------------------------------------------------- KPIs */
+  function variacao(a, b, emPontos) {
+    if (!b) return null;
+    var v = emPontos ? a - b : a / b - 1;
+    var txt = emPontos ? (v >= 0 ? '+' : '−') + num(Math.abs(v * 100), 2) + ' p.p.' : (v >= 0 ? '+' : '−') + pct(Math.abs(v));
+    return { v: v, txt: txt };
+  }
+
+  function blocoKpis(a, b, orc, mom, meses, mesesAnt) {
+    var lista = [
+      { r: 'Valor contratado', v: reais(a.contratado), yoy: variacao(a.contratado, b.contratado), o: orc && a.contratado / orc.contratado, mom: mom && variacao(a.contratado, mom.contratado) },
+      { r: 'Clientes novos', v: inteiro(a.novos), yoy: variacao(a.novos, b.novos), mom: mom && variacao(a.novos, mom.novos), dica: 'Contratações no período' },
+      { r: 'Contratos ativos', v: inteiro(a.ativos), yoy: variacao(a.ativos, b.ativos), mom: mom && variacao(a.ativos, mom.ativos), dica: 'Com saldo no fim do período. Quem tem dois produtos conta em cada um.' },
+      { r: 'Saldo da carteira', v: reais(a.saldo), yoy: variacao(a.saldo, b.saldo), o: orc && a.saldo / orc.saldo, mom: mom && variacao(a.saldo, mom.saldo) },
+      { r: 'Receita de juros', v: reais(a.juros), yoy: variacao(a.juros, b.juros), o: orc && a.juros / orc.juros, mom: mom && variacao(a.juros, mom.juros) },
+      { r: 'Margem financeira', v: reais(a.margem), yoy: variacao(a.margem, b.margem), o: orc && a.margem / orc.margem, mom: mom && variacao(a.margem, mom.margem), dica: 'Juros menos custo de captação' },
+      { r: 'Margem após perdas', v: reais(a.margemAP), yoy: variacao(a.margemAP, b.margemAP), o: orc && a.margemAP / orc.margemAP, mom: mom && variacao(a.margemAP, mom.margemAP), dica: 'Margem financeira menos perdas com crédito' },
+      { r: 'Taxa média', v: num(a.taxa * 100, 2) + '% a.m.', yoy: variacao(a.taxa, b.taxa, true), mom: mom && variacao(a.taxa, mom.taxa, true), dica: 'Ponderada pelo valor contratado' },
+      { r: 'Prazo médio', v: num(a.prazo, 1) + ' meses', yoy: variacao(a.prazo, b.prazo), mom: mom && variacao(a.prazo, mom.prazo), dica: 'Ponderado pelo valor contratado', neutro: true },
+      { r: 'Inadimplência 90+', v: pct(a.inad), yoy: variacao(a.inad, b.inad, true), mom: mom && variacao(a.inad, mom.inad, true), inverso: true, dica: 'Saldo com mais de 90 dias de atraso ÷ carteira' }
+    ];
+    var g = el('div', { classe: 'grade-kpis' });
+    lista.forEach(function (k) {
+      var c = el('div', { classe: 'cartao kpi', title: k.dica || '' }, [el('div', { classe: 'rotulo', texto: k.r }), el('div', { classe: 'valor', texto: k.v })]);
+      function linhaVar(rotulo, x) {
+        if (!x) return null;
+        var bom = k.inverso ? x.v <= 0 : x.v >= 0;
+        return el('div', { classe: 'linha' }, [el('b', { classe: k.neutro ? 'neutro' : (bom ? 'sobe' : 'desce'), texto: (x.v >= 0 ? '▲ ' : '▼ ') + x.txt }), ' ' + rotulo]);
+      }
+      c.appendChild(linhaVar('vs ' + nomePeriodo(mesesAnt), k.yoy));
+      if (k.mom) c.appendChild(linhaVar('vs mês anterior', k.mom));
+      if (k.o) c.appendChild(el('div', { classe: 'linha' }, [el('b', { classe: k.o >= 1 ? 'sobe' : 'desce', texto: pct(k.o, 0) }), ' do orçado']));
+      g.appendChild(c);
+    });
+    return g;
+  }
+
+  /* ---------------------------------------------------------- real x orçado */
+  function blocoRealOrcado(meses) {
+    var sel = el('select', { 'aria-label': 'Indicador do real x orçado' });
+    ['contratado', 'juros', 'margem', 'margemAP', 'saldo'].forEach(function (k) {
+      var o = el('option', { value: k, texto: METRICAS[k].nome });
+      if (k === estado.metricaOrc) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () { estado.metricaOrc = sel.value; render(); });
+    var c = el('div', { classe: 'cartao' }, [
+      el('div', { classe: 'topo-cartao' }, [el('h2', { texto: 'Real x orçado por produto' }), sel]),
+      el('p', { classe: 'nota', texto: nomePeriodo(meses) + '. A barra é o realizado; a marca vertical é o orçado.' })
+    ]);
+    var leg = el('div', { classe: 'legenda' });
+    var s1 = el('span', {}, [el('span', { classe: 'chave caixa', style: '--c: var(--serie-1)' }), 'Realizado']);
+    var s2 = el('span', {}, [el('span', { classe: 'chave marca' }), 'Orçado']);
+    leg.appendChild(s1); leg.appendChild(s2);
+    c.appendChild(leg);
+
+    var m = estado.metricaOrc;
+    var produtos = estado.produto === 'todos' ? DADOS.produtos : [estado.produto];
+    var itens = produtos.map(function (p) {
+      var real = agregar(filtrar(DADOS.linhas, { produto: p }), meses)[m];
+      var o = orcamento(meses, p);
+      return { p: p, real: real, orc: o ? o[m] : null };
+    });
+    if (itens.every(function (i) { return i.orc == null; })) {
+      c.appendChild(el('p', { classe: 'nota', texto: estado.canal !== 'todos' || estado.risco !== 'todos'
+        ? 'O orçamento é feito por produto. Tire o filtro de canal e de faixa de risco para comparar com ele.'
+        : 'O orçamento existe só para 2026. Escolha "Mês" ou "Acumulado no ano" para comparar.' }));
+      return c;
+    }
+    var max = Math.max.apply(null, itens.map(function (i) { return Math.max(i.real, i.orc || 0); })) || 1;
+    itens.sort(function (a, b) { return b.real - a.real; });
+    itens.forEach(function (i) {
+      var at = i.orc ? i.real / i.orc : null;
+      var trilho = el('div', { classe: 'bala-trilho', title: i.p + ': ' + reais(i.real) + ' realizado, ' + reais(i.orc) + ' orçado' }, [
+        el('div', { classe: 'bala-real', style: 'width:' + (i.real / max * 100) + '%' }),
+        el('div', { classe: 'bala-orc', style: 'left:' + (i.orc / max * 100) + '%' })
+      ]);
+      c.appendChild(el('div', { classe: 'bala' }, [
+        el('div', { texto: i.p }),
+        trilho,
+        el('div', { classe: 'bala-num' }, [reais(i.real), el('small', { classe: at >= 1 ? 'sobe' : 'desce', texto: pct(at, 0) + ' do orçado' })])
+      ]));
+    });
+    return c;
+  }
+
+  /* ---------------------------------------------------------- destaques */
+  function blocoDestaques(a, b, orc, meses, mesesAnt) {
+    var itens = [];
+    var periodo = nomePeriodo(meses), anterior = nomePeriodo(mesesAnt);
+    var yoy = a.contratado / b.contratado - 1;
+    itens.push({ texto: 'Foram contratados ' + reais(a.contratado) + ' em ' + periodo + ', ' + (yoy >= 0 ? 'alta' : 'queda') + ' de ' + pct(Math.abs(yoy)) + ' sobre ' + anterior +
+      (orc ? ', ' + pct(a.contratado / orc.contratado, 0) + ' do orçado.' : '.') });
+
+    if (estado.produto === 'todos') {
+      var porProduto = DADOS.produtos.map(function (p) {
+        var lp = filtrar(DADOS.linhas, { produto: p });
+        var x = agregar(lp, meses), y = agregar(lp, mesesAnt), o = orcamento(meses, p);
+        return { p: p, x: x, y: y, cres: x.contratado / y.contratado - 1, at: o ? x.margemAP / o.margemAP : null,
+                 mixA: x.saldo / a.saldo, mixB: y.saldo / b.saldo };
+      });
+      var ord = porProduto.slice().sort(function (u, v) { return v.cres - u.cres; });
+      var topo = ord[0], fundo = ord[ord.length - 1];
+      itens.push({ texto: topo.p + ' foi o que mais cresceu em valor contratado (' + (topo.cres >= 0 ? '+' : '−') + pct(Math.abs(topo.cres)) + '), e ' +
+        fundo.p + ' o que menos cresceu (' + (fundo.cres >= 0 ? '+' : '−') + pct(Math.abs(fundo.cres)) + ').' });
+
+      var comOrc = porProduto.filter(function (x) { return x.at != null; }).sort(function (u, v) { return u.at - v.at; });
+      if (comOrc.length && comOrc[0].at < 0.97) {
+        itens.push({ alerta: true, texto: comOrc[0].p + ' está com a margem após perdas em ' + pct(comOrc[0].at, 0) + ' do orçado, o produto mais distante da meta.' });
+      }
+      var mix = porProduto.slice().sort(function (u, v) { return (v.mixA - v.mixB) - (u.mixA - u.mixB); });
+      var ganha = mix[0], perde = mix[mix.length - 1];
+      itens.push({ texto: 'Na carteira, ' + ganha.p + ' ganhou ' + num((ganha.mixA - ganha.mixB) * 100, 1) + ' p.p. de participação e ' + perde.p +
+        ' perdeu ' + num(Math.abs(perde.mixA - perde.mixB) * 100, 1) + ' p.p. em um ano. Esse mix muda a taxa média e a inadimplência da carteira.' });
+      var maisInad = porProduto.slice().sort(function (u, v) { return v.x.inad - u.x.inad; })[0];
+      itens.push({ texto: maisInad.p + ' tem a maior inadimplência 90+: ' + pct(maisInad.x.inad) + ' da carteira (' + pct(maisInad.y.inad) + ' um ano antes).' });
+    }
+
+    if (estado.risco === 'todos') {
+      var baixo = agregar(filtrar(DADOS.linhas, { risco: DADOS.riscos[0] }), meses);
+      var alto = agregar(filtrar(DADOS.linhas, { risco: DADOS.riscos[DADOS.riscos.length - 1] }), meses);
+      itens.push({ texto: 'A faixa de risco alto cobra ' + num(alto.taxa * 100, 1) + '% a.m., contra ' + num(baixo.taxa * 100, 1) + '% da faixa de risco baixo, mas depois das perdas rende ' +
+        pct(alto.spread) + ' da carteira ao ano, contra ' + pct(baixo.spread) + '.' });
+    }
+
+    var c = el('div', { classe: 'cartao destaques' }, [
+      el('h2', { texto: 'Destaques' }),
+      el('p', { classe: 'nota', texto: 'Gerados automaticamente a partir dos filtros escolhidos' })
+    ]);
+    var ul = el('ul');
+    itens.forEach(function (it) { ul.appendChild(el('li', { classe: it.alerta ? 'alerta' : '', texto: it.texto })); });
+    c.appendChild(ul);
+    return c;
+  }
+
+  /* ---------------------------------------------------------- cascata da margem */
+  function blocoCascata(a, meses) {
+    var c = el('div', { classe: 'cartao' }, [
+      el('h2', { texto: 'Da receita à margem' }),
+      el('p', { classe: 'nota', texto: nomePeriodo(meses) + '. Quanto de cada R$ 100 de juros sobra depois do custo do dinheiro e das perdas.' })
+    ]);
+    var passos = [
+      { nome: 'Receita de juros', valor: a.juros, ini: 0, fim: a.juros, tipo: 'subtotal' },
+      { nome: 'Custo de captação', valor: -a.captacao, ini: a.juros - a.captacao, fim: a.juros, tipo: 'negativo' },
+      { nome: 'Margem financeira', valor: a.margem, ini: 0, fim: a.margem, tipo: 'subtotal', total: true },
+      { nome: 'Perdas com crédito', valor: -a.perdas, ini: a.margem - a.perdas, fim: a.margem, tipo: 'negativo' },
+      { nome: 'Margem após perdas', valor: a.margemAP, ini: 0, fim: a.margemAP, tipo: 'subtotal', total: true }
+    ];
+    var max = a.juros || 1;
+    passos.forEach(function (p) {
+      var cor = p.tipo === 'negativo' ? 'var(--negativo)' : (p.total ? 'var(--subtotal)' : 'var(--serie-1)');
+      var barra = el('div', { classe: 'cascata-barra', style: 'left:' + (Math.max(0, p.ini) / max * 100) + '%;width:' + (Math.abs(p.fim - p.ini) / max * 100) + '%;background:' + cor });
+      c.appendChild(el('div', { classe: 'cascata', title: p.nome + ': ' + reais(p.valor) }, [
+        el('div', { classe: 'nome' + (p.total ? ' total' : ''), texto: p.nome }),
+        el('div', { classe: 'cascata-trilho' }, [barra]),
+        el('div', { classe: 'cascata-num' }, [reais(p.valor), el('small', { texto: 'R$ ' + num(Math.abs(p.valor) / max * 100, 0) + ' de cada R$ 100' })])
+      ]));
+    });
+    return c;
+  }
+
+  /* ---------------------------------------------------------- evolução mensal */
+  function blocoEvolucao() {
+    var sel = el('select', { 'aria-label': 'Indicador da evolução' });
+    Object.keys(METRICAS).forEach(function (k) {
+      var o = el('option', { value: k, texto: METRICAS[k].nome });
+      if (k === estado.metricaEvol) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', function () { estado.metricaEvol = sel.value; render(); });
+    var met = METRICAS[estado.metricaEvol];
+    var anoAtual = estado.ref.slice(0, 4), anoPassado = String(+anoAtual - 1);
+    var linhas = filtrar(DADOS.linhas);
+    function valores(ano) {
+      var r = [];
+      for (var m = 1; m <= 12; m++) {
+        var mm = ano + '-' + (m < 10 ? '0' : '') + m;
+        if (mm > DADOS.mesFinal || mm < DADOS.linhas[0].m) { r.push(null); continue; }
+        r.push(agregar(linhas, [mm])[estado.metricaEvol]);
+      }
+      return r;
+    }
+    var series = [
+      { nome: anoAtual, valores: valores(anoAtual), cor: 'var(--serie-1)' },
+      { nome: anoPassado, valores: valores(anoPassado), cor: 'var(--anterior)' }
+    ];
+    var c = el('div', { classe: 'cartao' }, [
+      el('div', { classe: 'topo-cartao' }, [el('h2', { texto: 'Ano atual x ano anterior' }), sel]),
+      el('p', { classe: 'nota', texto: met.nome + ' mês a mês: ' + anoAtual + ' contra ' + anoPassado + ', para separar crescimento de sazonalidade.' })
+    ]);
+    var leg = el('div', { classe: 'legenda' });
+    series.forEach(function (s) { leg.appendChild(el('span', {}, [el('span', { classe: 'chave' + (s.tracejada ? ' tracejada' : ''), style: '--c:' + s.cor }), s.nome])); });
+    c.appendChild(leg);
+    c.appendChild(graficoLinhas(MESES, series, met.fmt));
+    return c;
+  }
+
+  function escalaBonita(min, max) {
+    var amplitude = max - min || Math.abs(max) || 1;
+    var bruto = amplitude / 4, pot = Math.pow(10, Math.floor(Math.log10(bruto)));
+    var passo = [1, 2, 2.5, 5, 10].map(function (m) { return m * pot; }).find(function (p) { return p >= bruto; });
+    var ini = Math.floor(min / passo) * passo;
+    return { min: ini, max: ini + passo * Math.ceil((max - ini) / passo), passo: passo };
+  }
+
+  function graficoLinhas(rotulos, series, fmt, extraDica) {
+    var W = 560, H = 230, m = { e: 66, d: 64, t: 12, b: 26 };
+    var w = W - m.e - m.d, h = H - m.t - m.b;
+    var todos = [];
+    series.forEach(function (s) { s.valores.forEach(function (v) { if (v != null) todos.push(v); }); });
+    var lo = Math.min.apply(null, todos), hi = Math.max.apply(null, todos);
+    var esc = escalaBonita(Math.max(0, lo - (hi - lo) * 0.25), hi * 1.02);
+    var x = function (i) { return m.e + i * w / (rotulos.length - 1); };
+    var y = function (v) { return m.t + h - (v - esc.min) / (esc.max - esc.min) * h; };
+
+    var caixa = el('div', { classe: 'grafico' });
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Evolução mensal' });
+    for (var v = esc.min; v <= esc.max + esc.passo / 1000; v += esc.passo) {
+      svg.appendChild(svgEl('line', { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), 'class': v === esc.min ? 'linha-base' : 'linha-grade' }));
+      var tx = svgEl('text', { x: m.e - 8, y: y(v) + 4, 'text-anchor': 'end' });
+      tx.textContent = fmt(v);
+      svg.appendChild(tx);
+    }
+    rotulos.forEach(function (r, i) {
+      if (i % 2 !== 0 && rotulos.length > 8) return;
+      var t = svgEl('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' });
+      t.textContent = r;
+      svg.appendChild(t);
+    });
+    var usados = [];
+    series.forEach(function (s) {
+      var d = '', aberto = false, ultimo = -1;
+      s.valores.forEach(function (v, i) {
+        if (v == null) { aberto = false; return; }
+        d += (aberto ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1);
+        aberto = true; ultimo = i;
+      });
+      var p = svgEl('path', { d: d, 'class': 'serie' });
+      p.style.stroke = s.cor;
+      if (s.tracejada) p.setAttribute('stroke-dasharray', '5 4');
+      svg.appendChild(p);
+      if (ultimo >= 0) { // rótulo direto no fim da linha, sem encavalar
+        var ly = y(s.valores[ultimo]);
+        usados.forEach(function (u) { if (Math.abs(u - ly) < 13) ly = u + (ly >= u ? 13 : -13); });
+        usados.push(ly);
+        var t = svgEl('text', { x: x(ultimo) + 6, y: ly + 4, 'class': 'rotulo-serie' });
+        t.textContent = s.nome;
+        svg.appendChild(t);
+      }
+    });
+
+    var mira = svgEl('line', { y1: m.t, y2: m.t + h, 'class': 'mira', visibility: 'hidden' });
+    svg.appendChild(mira);
+    var pontos = series.map(function (s) {
+      var c = svgEl('circle', { r: 4.5, 'class': 'ponto', visibility: 'hidden' });
+      c.style.fill = s.cor;
+      svg.appendChild(c);
+      return c;
+    });
+    var alvo = svgEl('rect', { x: m.e - 10, y: 0, width: w + 20, height: H, fill: 'transparent', tabindex: 0 });
+    svg.appendChild(alvo);
+    var dica = el('div', { classe: 'dica' });
+    var atualI = 0;
+    function mostrar(i) {
+      var px = x(i);
+      mira.setAttribute('x1', px); mira.setAttribute('x2', px); mira.setAttribute('visibility', 'visible');
+      dica.textContent = '';
+      dica.appendChild(el('div', { texto: rotulos[i] }));
+      series.forEach(function (s, k) {
+        var v = s.valores[i];
+        if (v == null) { pontos[k].setAttribute('visibility', 'hidden'); return; }
+        pontos[k].setAttribute('cx', px); pontos[k].setAttribute('cy', y(v)); pontos[k].setAttribute('visibility', 'visible');
+        var tr = el('span', { classe: 'tracinho' }); tr.style.borderTopColor = s.cor;
+        dica.appendChild(el('div', {}, [tr, el('strong', { texto: fmt(v) }), ' ' + s.nome]));
+      });
+      var extra = extraDica && extraDica(i);
+      if (extra) dica.appendChild(el('div', { texto: extra }));
+      dica.style.display = 'block';
+      var r = svg.getBoundingClientRect(), k2 = r.width / W;
+      var left = px * k2 + 12;
+      if (left + 200 > r.width) left = px * k2 - 212;
+      dica.style.left = left + 'px'; dica.style.top = '8px';
+    }
+    function esconder() { mira.setAttribute('visibility', 'hidden'); pontos.forEach(function (p) { p.setAttribute('visibility', 'hidden'); }); dica.style.display = 'none'; }
+    alvo.addEventListener('pointermove', function (ev) {
+      var r = svg.getBoundingClientRect();
+      var sx = (ev.clientX - r.left) * W / r.width;
+      atualI = Math.max(0, Math.min(rotulos.length - 1, Math.round((sx - m.e) / (w / (rotulos.length - 1)))));
+      mostrar(atualI);
+    });
+    alvo.addEventListener('pointerleave', esconder);
+    alvo.addEventListener('focus', function () { mostrar(atualI); });
+    alvo.addEventListener('blur', esconder);
+    alvo.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowLeft') atualI = Math.max(0, atualI - 1);
+      else if (ev.key === 'ArrowRight') atualI = Math.min(rotulos.length - 1, atualI + 1);
+      else return;
+      ev.preventDefault(); mostrar(atualI);
+    });
+    caixa.appendChild(svg);
+    caixa.appendChild(dica);
+
+    var det = el('details', {}, [el('summary', { texto: 'Ver em tabela' })]);
+    var cab = [el('th', { texto: 'Mês' })].concat(series.map(function (s) { return el('th', { texto: s.nome }); }));
+    var tab = el('table', {}, [el('thead', {}, [el('tr', {}, cab)])]);
+    var corpo = el('tbody');
+    rotulos.forEach(function (r, i) {
+      corpo.appendChild(el('tr', {}, [el('td', { texto: r })].concat(series.map(function (s) { return el('td', { texto: s.valores[i] == null ? '—' : fmt(s.valores[i]) }); }))));
+    });
+    tab.appendChild(corpo);
+    det.appendChild(el('div', { classe: 'rolagem' }, [tab]));
+    caixa.appendChild(det);
+    return caixa;
+  }
+
+  /* ---------------------------------------------------------- cores fixas por produto */
+  function corProduto(p) { return 'var(--p' + (DADOS.produtos.indexOf(p) + 1) + ')'; }
+  function anoRef() { return estado.ref.slice(0, 4); }
+  function seletor(rotulo, chaves, atual, aoMudar) {
+    var s = el('select', { 'aria-label': rotulo });
+    chaves.forEach(function (k) {
+      var o = el('option', { value: k[0], texto: k[1] });
+      if (k[0] === atual) o.selected = true;
+      s.appendChild(o);
+    });
+    s.addEventListener('change', function () { aoMudar(s.value); render(); });
+    return s;
+  }
+  function semOrcamento() {
+    return estado.canal !== 'todos' || estado.risco !== 'todos'
+      ? 'O orçamento é feito por produto. Tire o filtro de canal e de faixa de risco para comparar com ele.'
+      : 'Não há orçamento para este período.';
+  }
+
+  /* ---------------------------------------------------------- velocímetros de meta (YTD) */
+  function blocoMetas() {
+    var meses = mesesDoPeriodo('ytd', estado.ref);
+    var a = agregar(filtrar(DADOS.linhas), meses);
+    var o = orcamento(meses, estado.produto);
+    var c = el('div', { classe: 'cartao', style: 'margin-bottom:14px' }, [
+      el('h2', { texto: 'Meta do ano: realizado x orçado' }),
+      el('p', { classe: 'nota', texto: 'Acumulado de ' + nomePeriodo(meses) + '. O ponteiro mostra quanto do orçado já foi realizado; a marca escura é a meta (100%). Saldo da carteira compara a foto de ' + mesBR(estado.ref) + '.' })
+    ]);
+    if (!o) { c.appendChild(el('p', { classe: 'nota', texto: semOrcamento() })); return c; }
+    var g = el('div', { classe: 'grade-metas' });
+    [['contratado', 'Valor contratado'], ['saldo', 'Saldo da carteira'], ['juros', 'Receita de juros'], ['margemAP', 'Margem após perdas']].forEach(function (k) {
+      g.appendChild(velocimetro(k[1], a[k[0]], o[k[0]]));
+    });
+    c.appendChild(g);
+    return c;
+  }
+
+  function velocimetro(nome, real, orc) {
+    var v = orc ? Math.round(real / orc * 100) / 100 : 0; // arredondado, para o status bater com o número mostrado
+    var W = 220, H = 150, cx = 110, cy = 104, r = 86, MAX = 1.2;
+    var ang = function (x) { return Math.PI - Math.max(0, Math.min(x, MAX)) / MAX * Math.PI; };
+    var pt = function (a, raio) { return [cx + raio * Math.cos(a), cy - raio * Math.sin(a)]; };
+    function arco(x1, x2, raio) {
+      var p1 = pt(ang(x1), raio), p2 = pt(ang(x2), raio);
+      return 'M' + p1[0].toFixed(1) + ',' + p1[1].toFixed(1) + ' A' + raio + ',' + raio + ' 0 0 1 ' + p2[0].toFixed(1) + ',' + p2[1].toFixed(1);
+    }
+    var status = v >= 1 ? { cor: 'var(--st-bom)', icone: '▲', texto: 'Meta batida' }
+      : v >= 0.95 ? { cor: 'var(--st-atencao)', icone: '●', texto: 'Perto da meta' }
+      : { cor: 'var(--st-critico)', icone: '▼', texto: 'Abaixo da meta' };
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': nome + ': ' + pct(v, 0) + ' do orçado' });
+    svg.appendChild(svgEl('path', { d: arco(0, MAX, r), 'class': 'trilho-meta' }));
+    var valor = svgEl('path', { d: arco(0, Math.max(0.005, Math.min(v, MAX)), r), 'class': 'arco-meta' });
+    valor.style.stroke = status.cor;
+    svg.appendChild(valor);
+    var a100 = ang(1), t1 = pt(a100, r - 14), t2 = pt(a100, r + 12);
+    svg.appendChild(svgEl('line', { x1: t1[0], y1: t1[1], x2: t2[0], y2: t2[1], 'class': 'marca-meta' }));
+    var tm = svgEl('text', { x: t2[0] + 4, y: t2[1] - 2, 'class': 'rotulo-meta' }); tm.textContent = 'meta';
+    svg.appendChild(tm);
+    var p = pt(ang(v), r - 26);
+    svg.appendChild(svgEl('line', { x1: cx, y1: cy, x2: p[0], y2: p[1], 'class': 'ponteiro' }));
+    svg.appendChild(svgEl('circle', { cx: cx, cy: cy, r: 5, 'class': 'eixo-ponteiro' }));
+    [[0, '0%'], [MAX, '120%']].forEach(function (k) {
+      var q = pt(ang(k[0]), r);
+      var t = svgEl('text', { x: q[0], y: cy + 14, 'text-anchor': 'middle', 'class': 'rotulo-meta' }); t.textContent = k[1];
+      svg.appendChild(t);
+    });
+    var centro = svgEl('text', { x: cx, y: cy + 40, 'text-anchor': 'middle', 'class': 'valor-meta' }); centro.textContent = pct(v, 0);
+    svg.appendChild(centro);
+    var icone = el('span', { texto: status.icone + ' ' }); icone.style.color = status.cor;
+    return el('div', { classe: 'meta' }, [
+      el('div', { classe: 'meta-nome', texto: nome }),
+      el('div', { classe: 'grafico' }, [svg]),
+      el('div', { classe: 'meta-status' }, [icone, status.texto]),
+      el('div', { classe: 'meta-valores', texto: reais(real) + ' de ' + reais(orc) })
+    ]);
+  }
+
+  /* ---------------------------------------------------------- real x orçado mês a mês */
+  function blocoRealOrcadoMensal() {
+    var met = METRICAS[estado.metricaMes];
+    var c = el('div', { classe: 'cartao' }, [
+      el('div', { classe: 'topo-cartao' }, [
+        el('h2', { texto: 'Real x orçado mês a mês' }),
+        el('div', { classe: 'controles' }, [
+          seletor('Indicador', ['contratado', 'juros', 'margem', 'margemAP', 'saldo'].map(function (k) { return [k, METRICAS[k].nome]; }), estado.metricaMes, function (v) { estado.metricaMes = v; }),
+          met.estoque ? null : seletor('Forma de ver', [['mensal', 'Mês a mês'], ['acumulado', 'Acumulado']], estado.formaMes, function (v) { estado.formaMes = v; })
+        ])
+      ])
+    ]);
+    var ano = anoRef();
+    var real = [], orc = [], somaR = 0, somaO = 0, temOrc = false;
+    var acumulado = estado.formaMes === 'acumulado' && !met.estoque;
+    var linhas = filtrar(DADOS.linhas);
+    for (var m = 1; m <= 12; m++) {
+      var mm = ano + '-' + (m < 10 ? '0' : '') + m;
+      var r = mm <= DADOS.mesFinal ? agregar(linhas, [mm])[estado.metricaMes] : null;
+      var o = orcamento([mm], estado.produto);
+      var ov = o ? o[estado.metricaMes] : null;
+      if (ov != null) temOrc = true;
+      if (acumulado) { if (r != null) somaR += r; if (ov != null) somaO += ov; }
+      real.push(r == null ? null : acumulado ? somaR : r);
+      orc.push(ov == null ? null : acumulado ? somaO : ov);
+    }
+    c.appendChild(el('p', { classe: 'nota', texto: met.nome + ' de ' + ano + (acumulado ? ', somado desde janeiro: a distância entre as linhas é quanto falta para a meta.' : ', mês a mês. Passe o mouse para ver o atingimento de cada mês.') }));
+    if (!temOrc) { c.appendChild(el('p', { classe: 'nota', texto: semOrcamento() })); return c; }
+    var series = [
+      { nome: 'Realizado', valores: real, cor: 'var(--serie-1)' },
+      { nome: 'Orçado', valores: orc, cor: 'var(--serie-2)', tracejada: true }
+    ];
+    var leg = el('div', { classe: 'legenda' });
+    series.forEach(function (s) { leg.appendChild(el('span', {}, [el('span', { classe: 'chave' + (s.tracejada ? ' tracejada' : ''), style: '--c:' + s.cor }), s.nome])); });
+    c.appendChild(leg);
+    c.appendChild(graficoLinhas(MESES, series, met.fmt, function (i) {
+      return real[i] != null && orc[i] ? pct(real[i] / orc[i], 0) + ' do orçado' : null;
+    }));
+    return c;
+  }
+
+  /* ---------------------------------------------------------- área empilhada por produto */
+  function blocoArea() {
+    var met = estado.metricaArea;
+    var c = el('div', { classe: 'cartao', style: 'margin-bottom:14px' }, [
+      el('div', { classe: 'topo-cartao' }, [
+        el('h2', { texto: 'Composição por produto, mês a mês' }),
+        seletor('Indicador', [['saldo', 'Saldo da carteira'], ['margemAP', 'Margem após perdas'], ['juros', 'Receita de juros'], ['contratado', 'Valor contratado']], met, function (v) { estado.metricaArea = v; })
+      ]),
+      el('p', { classe: 'nota', texto: METRICAS[met].nome + ' dos últimos 24 meses, empilhado por produto: a altura total é o banco todo, e cada faixa é um produto.' })
+    ]);
+    var meses = [];
+    DADOS.linhas.forEach(function (l) { if (meses.indexOf(l.m) < 0) meses.push(l.m); });
+    meses.sort();
+    var produtos = estado.produto === 'todos' ? DADOS.produtos : [estado.produto];
+    var valores = produtos.map(function (p) {
+      var lp = filtrar(DADOS.linhas, { produto: p });
+      return meses.map(function (m) { return Math.max(0, agregar(lp, [m])[met]); });
+    });
+    var leg = el('div', { classe: 'legenda' });
+    produtos.forEach(function (p) { leg.appendChild(el('span', {}, [el('span', { classe: 'chave caixa', style: '--c:' + corProduto(p) }), p])); });
+    c.appendChild(leg);
+    c.appendChild(graficoArea(meses, produtos, valores, METRICAS[met].fmt));
+    return c;
+  }
+
+  function graficoArea(meses, nomes, valores, fmt) {
+    var W = 960, H = 290, m = { e: 70, d: 150, t: 12, b: 26 };
+    var w = W - m.e - m.d, h = H - m.t - m.b;
+    var totais = meses.map(function (_, i) { return valores.reduce(function (s, v) { return s + v[i]; }, 0); });
+    var esc = escalaBonita(0, Math.max.apply(null, totais) * 1.04);
+    var x = function (i) { return m.e + i * w / (meses.length - 1); };
+    var y = function (v) { return m.t + h - (v - esc.min) / (esc.max - esc.min) * h; };
+    var caixa = el('div', { classe: 'grafico' });
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Área empilhada por produto' });
+    for (var v = esc.min; v <= esc.max + esc.passo / 1000; v += esc.passo) {
+      svg.appendChild(svgEl('line', { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), 'class': v === esc.min ? 'linha-base' : 'linha-grade' }));
+      var tx = svgEl('text', { x: m.e - 8, y: y(v) + 4, 'text-anchor': 'end' }); tx.textContent = fmt(v);
+      svg.appendChild(tx);
+    }
+    meses.forEach(function (mm, i) {
+      if (+mm.slice(5, 7) % 3 !== 1) return;
+      var t = svgEl('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }); t.textContent = mesBR(mm);
+      svg.appendChild(t);
+    });
+    var base = meses.map(function () { return 0; });
+    var usados = [];
+    nomes.forEach(function (n, k) {
+      var topo = base.map(function (b, i) { return b + valores[k][i]; });
+      var d = 'M' + topo.map(function (t, i) { return x(i).toFixed(1) + ',' + y(t).toFixed(1); }).join(' L');
+      for (var i = meses.length - 1; i >= 0; i--) d += ' L' + x(i).toFixed(1) + ',' + y(base[i]).toFixed(1);
+      var area = svgEl('path', { d: d + 'Z', 'class': 'area' });
+      area.style.fill = corProduto(n);
+      svg.appendChild(area);
+      var ult = meses.length - 1, meio = (y(topo[ult]) + y(base[ult])) / 2;
+      if (y(base[ult]) - y(topo[ult]) >= 9) { // rótulo direto quando a faixa tem altura
+        usados.forEach(function (u) { if (Math.abs(u - meio) < 12) meio = u - 12; });
+        usados.push(meio);
+        var t = svgEl('text', { x: W - m.d + 8, y: meio + 4, 'class': 'rotulo-serie' }); t.textContent = n;
+        svg.appendChild(t);
+      }
+      base = topo;
+    });
+    var mira = svgEl('line', { y1: m.t, y2: m.t + h, 'class': 'mira', visibility: 'hidden' });
+    svg.appendChild(mira);
+    var alvo = svgEl('rect', { x: m.e - 6, y: 0, width: w + 12, height: H, fill: 'transparent', tabindex: 0 });
+    svg.appendChild(alvo);
+    var dica = el('div', { classe: 'dica' });
+    var atualI = meses.length - 1;
+    function mostrar(i) {
+      var px = x(i);
+      mira.setAttribute('x1', px); mira.setAttribute('x2', px); mira.setAttribute('visibility', 'visible');
+      dica.textContent = '';
+      dica.appendChild(el('div', {}, [el('strong', { texto: fmt(totais[i]) }), ' total em ' + mesBR(meses[i])]));
+      for (var k = nomes.length - 1; k >= 0; k--) {
+        var tr = el('span', { classe: 'tracinho' }); tr.style.borderTopColor = corProduto(nomes[k]);
+        dica.appendChild(el('div', {}, [tr, el('strong', { texto: fmt(valores[k][i]) }), ' ' + nomes[k] + ' (' + pct(totais[i] ? valores[k][i] / totais[i] : 0, 0) + ')']));
+      }
+      dica.style.display = 'block';
+      var rr = svg.getBoundingClientRect(), k2 = rr.width / W;
+      var left = px * k2 + 12;
+      if (left + 260 > rr.width) left = px * k2 - 272;
+      dica.style.left = Math.max(0, left) + 'px'; dica.style.top = '8px';
+    }
+    function esconder() { mira.setAttribute('visibility', 'hidden'); dica.style.display = 'none'; }
+    alvo.addEventListener('pointermove', function (ev) {
+      var rr = svg.getBoundingClientRect();
+      var sx = (ev.clientX - rr.left) * W / rr.width;
+      atualI = Math.max(0, Math.min(meses.length - 1, Math.round((sx - m.e) / (w / (meses.length - 1)))));
+      mostrar(atualI);
+    });
+    alvo.addEventListener('pointerleave', esconder);
+    alvo.addEventListener('focus', function () { mostrar(atualI); });
+    alvo.addEventListener('blur', esconder);
+    alvo.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowLeft') atualI = Math.max(0, atualI - 1);
+      else if (ev.key === 'ArrowRight') atualI = Math.min(meses.length - 1, atualI + 1);
+      else return;
+      ev.preventDefault(); mostrar(atualI);
+    });
+    caixa.appendChild(svg);
+    caixa.appendChild(dica);
+    var det = el('details', {}, [el('summary', { texto: 'Ver em tabela' })]);
+    var tab = el('table', {}, [el('thead', {}, [el('tr', {}, [el('th', { texto: 'Mês' })].concat(nomes.map(function (n) { return el('th', { texto: n }); })).concat([el('th', { texto: 'Total' })]))])]);
+    var corpo = el('tbody');
+    meses.forEach(function (mm, i) {
+      corpo.appendChild(el('tr', {}, [el('td', { texto: mesBR(mm) })].concat(nomes.map(function (_, k) { return el('td', { texto: fmt(valores[k][i]) }); })).concat([el('td', { texto: fmt(totais[i]) })])));
+    });
+    tab.appendChild(corpo);
+    det.appendChild(el('div', { classe: 'rolagem' }, [tab]));
+    caixa.appendChild(det);
+    return caixa;
+  }
+
+  /* ---------------------------------------------------------- risco x retorno (bolhas) */
+  function blocoRiscoRetorno(meses) {
+    var itens = DADOS.produtos.map(function (p) { return { p: p, x: agregar(filtrar(DADOS.linhas, { produto: p }), meses) }; });
+    var c = el('div', { classe: 'cartao' }, [
+      el('h2', { texto: 'Risco x retorno' }),
+      el('p', { classe: 'nota', texto: 'Cada bolha é um produto, do tamanho da carteira. Mais à direita, mais inadimplência; mais alto, mais juros. ' + nomePeriodo(meses) + '.' })
+    ]);
+    var W = 420, H = 280, m = { e: 50, d: 20, t: 14, b: 40 };
+    var w = W - m.e - m.d, h = H - m.t - m.b;
+    var maxX = Math.max.apply(null, itens.map(function (i) { return i.x.inad; })) * 1.18;
+    var maxY = Math.max.apply(null, itens.map(function (i) { return i.x.taxa; })) * 1.18;
+    var maxS = Math.max.apply(null, itens.map(function (i) { return i.x.saldo; }));
+    var ex = escalaBonita(0, maxX), ey = escalaBonita(0, maxY);
+    var x = function (v) { return m.e + v / ex.max * w; }, y = function (v) { return m.t + h - v / ey.max * h; };
+    var svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Risco x retorno por produto' });
+    for (var v = 0; v <= ey.max + 1e-9; v += ey.passo) {
+      svg.appendChild(svgEl('line', { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), 'class': v === 0 ? 'linha-base' : 'linha-grade' }));
+      var t = svgEl('text', { x: m.e - 6, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = num(v * 100, 0) + '%';
+      svg.appendChild(t);
+    }
+    for (var u = 0; u <= ex.max + 1e-9; u += ex.passo) {
+      var tx = svgEl('text', { x: x(u), y: H - 22, 'text-anchor': 'middle' }); tx.textContent = num(u * 100, 0) + '%';
+      svg.appendChild(tx);
+    }
+    var tX = svgEl('text', { x: m.e + w / 2, y: H - 4, 'text-anchor': 'middle' }); tX.textContent = 'Inadimplência 90+ (% da carteira)';
+    svg.appendChild(tX);
+    var tY = svgEl('text', { x: 12, y: m.t + h / 2, 'text-anchor': 'middle', transform: 'rotate(-90 12 ' + (m.t + h / 2) + ')' }); tY.textContent = 'Taxa média (% a.m.)';
+    svg.appendChild(tY);
+    itens.slice().sort(function (a, b) { return b.x.saldo - a.x.saldo; }).forEach(function (i) {
+      var raio = 6 + Math.sqrt(i.x.saldo / maxS) * 30;
+      var g = svgEl('g', {});
+      var bolha = svgEl('circle', { cx: x(i.x.inad), cy: y(i.x.taxa), r: raio, 'class': 'bolha' + (estado.produto !== 'todos' && estado.produto !== i.p ? ' apagada' : '') });
+      bolha.style.fill = corProduto(i.p);
+      var titulo = svgEl('title', {}); titulo.textContent = i.p + ': taxa ' + num(i.x.taxa * 100, 2) + '% a.m., inadimplência ' + pct(i.x.inad) + ', carteira ' + reais(i.x.saldo);
+      bolha.appendChild(titulo);
+      g.appendChild(bolha);
+      var direita = x(i.x.inad) < m.e + w * 0.62;
+      var rot = svgEl('text', { x: x(i.x.inad) + (direita ? raio + 4 : -raio - 4), y: y(i.x.taxa) + 4, 'text-anchor': direita ? 'start' : 'end', 'class': 'rotulo-serie' });
+      rot.textContent = i.p;
+      g.appendChild(rot);
+      svg.appendChild(g);
+    });
+    c.appendChild(el('div', { classe: 'grafico' }, [svg]));
+    return c;
+  }
+
+  /* ---------------------------------------------------------- peso na carteira x peso na margem */
+  function blocoCarteiraMargem(meses) {
+    var tot = agregar(filtrar(DADOS.linhas, { produto: 'todos' }), meses);
+    var itens = DADOS.produtos.map(function (p) {
+      var x = agregar(filtrar(DADOS.linhas, { produto: p }), meses);
+      return { p: p, carteira: x.saldo / tot.saldo, margem: x.margemAP / tot.margemAP };
+    });
+    var c = el('div', { classe: 'cartao' }, [
+      el('h2', { texto: 'Peso na carteira x peso na margem' }),
+      el('p', { classe: 'nota', texto: 'Quando o ponto azul fica à direita do cinza, o produto gera mais margem do que o espaço que ocupa na carteira. ' + nomePeriodo(meses) + '.' })
+    ]);
+    var leg = el('div', { classe: 'legenda' }, [
+      el('span', {}, [el('span', { classe: 'chave caixa', style: '--c: var(--anterior)' }), '% da carteira']),
+      el('span', {}, [el('span', { classe: 'chave caixa', style: '--c: var(--serie-1)' }), '% da margem após perdas'])
+    ]);
+    c.appendChild(leg);
+    var max = Math.max.apply(null, itens.map(function (i) { return Math.max(i.carteira, i.margem); })) * 1.08;
+    itens.forEach(function (i) {
+      var a = i.carteira / max * 100, b = i.margem / max * 100;
+      var trilho = el('div', { classe: 'halter-trilho', title: i.p + ': ' + pct(i.carteira) + ' da carteira e ' + pct(i.margem) + ' da margem após perdas' }, [
+        el('div', { classe: 'halter-linha', style: 'left:' + Math.min(a, b) + '%;width:' + Math.abs(a - b) + '%' }),
+        el('div', { classe: 'halter-ponto', style: 'left:' + a + '%;background:var(--anterior)' }),
+        el('div', { classe: 'halter-ponto', style: 'left:' + b + '%;background:var(--serie-1)' })
+      ]);
+      c.appendChild(el('div', { classe: 'halter' }, [
+        el('div', { texto: i.p }),
+        trilho,
+        el('div', { classe: 'bala-num' }, [pct(i.margem, 0) + ' da margem', el('small', { classe: 'neutro', texto: pct(i.carteira, 0) + ' da carteira' })])
+      ]));
+    });
+    return c;
+  }
+
+  /* ---------------------------------------------------------- tabelas */
+  function blocoTabela(titulo, campo, meses, mesesAnt, completa) {
+    var nomes = campo === 'produto' ? DADOS.produtos : campo === 'canal' ? DADOS.canais : DADOS.riscos;
+    var filtroAtual = estado[campo];
+    if (filtroAtual !== 'todos') nomes = [filtroAtual];
+    var linhas = nomes.map(function (n) {
+      var extra = {}; extra[campo] = n;
+      var lp = filtrar(DADOS.linhas, extra);
+      return { nome: n, x: agregar(lp, meses), y: agregar(lp, mesesAnt) };
+    });
+    var total = agregar(filtrar(DADOS.linhas), meses), totalAnt = agregar(filtrar(DADOS.linhas), mesesAnt);
+
+    var colunas = completa ? [
+      { t: 'Contratado', f: function (r) { return reais(r.x.contratado); } },
+      { t: 'vs ano anterior', f: function (r) { var v = r.x.contratado / r.y.contratado - 1; return (v >= 0 ? '+' : '−') + pct(Math.abs(v)); } },
+      { t: 'Saldo', f: function (r) { return reais(r.x.saldo); } },
+      { t: '% da carteira', f: function (r) { return pct(r.x.saldo / total.saldo); } },
+      { t: 'Taxa (a.m.)', f: function (r) { return num(r.x.taxa * 100, 2) + '%'; } },
+      { t: 'Prazo', f: function (r) { return num(r.x.prazo, 1) + 'm'; } },
+      { t: 'Receita de juros', f: function (r) { return reais(r.x.juros); } },
+      { t: 'Margem', f: function (r) { return reais(r.x.margem); } },
+      { t: 'Margem após perdas', f: function (r) { return reais(r.x.margemAP); } },
+      { t: 'Margem após perdas ÷ carteira (a.a.)', f: function (r) { return pct(r.x.spread); }, calor: function (r) { return r.x.spread; } },
+      { t: 'Inad. 90+', f: function (r) { return pct(r.x.inad); } }
+    ] : [
+      { t: 'Contratado', f: function (r) { return reais(r.x.contratado); } },
+      { t: '% do total', f: function (r) { return pct(r.x.contratado / total.contratado); } },
+      { t: 'Taxa (a.m.)', f: function (r) { return num(r.x.taxa * 100, 2) + '%'; } },
+      { t: 'Inad. 90+', f: function (r) { return pct(r.x.inad); } },
+      { t: 'Margem após perdas', f: function (r) { return reais(r.x.margemAP); } },
+      { t: '÷ carteira (a.a.)', f: function (r) { return pct(r.x.spread); }, calor: function (r) { return r.x.spread; } }
+    ];
+
+    var c = el('div', { classe: 'cartao', style: completa ? 'margin-bottom:14px' : '' }, [
+      el('h2', { texto: titulo }),
+      el('p', { classe: 'nota', texto: nomePeriodo(meses) + (completa ? '. Saldo e inadimplência no fim do período; os demais, somados no período. A cor marca quanto cada produto rende sobre a própria carteira.' : '. A cor marca o rendimento sobre a carteira depois das perdas.') })
+    ]);
+    var tab = el('table', {}, [el('thead', {}, [el('tr', {}, [el('th', { texto: campo === 'produto' ? 'Produto' : campo === 'canal' ? 'Canal' : 'Faixa' })].concat(colunas.map(function (k) { return el('th', { texto: k.t }); })))])]);
+    var corpo = el('tbody');
+    var faixas = colunas.map(function (k) {
+      if (!k.calor) return null;
+      var v = linhas.map(k.calor);
+      return [Math.min.apply(null, v), Math.max.apply(null, v)];
+    });
+    linhas.forEach(function (r) {
+      var tds = [el('td', { texto: r.nome })];
+      colunas.forEach(function (k, i) {
+        var td = el('td', { texto: k.f(r) });
+        if (k.calor && linhas.length > 1) {
+          var f = faixas[i][1] > faixas[i][0] ? (k.calor(r) - faixas[i][0]) / (faixas[i][1] - faixas[i][0]) : 0.5;
+          td.className = 'calor';
+          td.style.background = 'color-mix(in oklab, var(--seq-claro) ' + Math.round((1 - f) * 100) + '%, var(--seq-escuro))';
+          td.style.color = f > 0.55 ? 'var(--texto-calor)' : 'var(--texto)';
+        }
+        tds.push(td);
+      });
+      corpo.appendChild(el('tr', {}, tds));
+    });
+    if (linhas.length > 1) {
+      var rt = { nome: 'Total', x: total, y: totalAnt };
+      corpo.appendChild(el('tr', { classe: 'total' }, [el('td', { texto: 'Total' })].concat(colunas.map(function (k) { return el('td', { texto: k.f(rt) }); }))));
+    }
+    tab.appendChild(corpo);
+    c.appendChild(el('div', { classe: 'rolagem' }, [tab]));
+    return c;
+  }
+
+  /* ---------------------------------------------------------- início */
+  function opcoes(id, rotuloTodos, valores, chave) {
+    var s = document.getElementById(id);
+    s.appendChild(el('option', { value: 'todos', texto: rotuloTodos }));
+    valores.forEach(function (v) { s.appendChild(el('option', { value: v, texto: v })); });
+    s.addEventListener('change', function () { estado[chave] = s.value; render(); });
+  }
+
+  function iniciar(dados) {
+    DADOS = typeof dados === 'string' ? JSON.parse(dados) : dados;
+    estado.ref = DADOS.mesFinal;
+    var sm = document.getElementById('filtroMes');
+    var meses = [];
+    DADOS.linhas.forEach(function (l) { if (meses.indexOf(l.m) < 0) meses.push(l.m); });
+    meses.sort().slice(12).reverse().forEach(function (m) { sm.appendChild(el('option', { value: m, texto: 'Referência: ' + mesBR(m) })); });
+    sm.addEventListener('change', function () { estado.ref = sm.value; render(); });
+    opcoes('filtroProduto', 'Todos os produtos', DADOS.produtos, 'produto');
+    opcoes('filtroCanal', 'Todos os canais', DADOS.canais, 'canal');
+    opcoes('filtroRisco', 'Todas as faixas de risco', DADOS.riscos, 'risco');
+    document.querySelectorAll('.abas button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        estado.visao = b.getAttribute('data-visao');
+        document.querySelectorAll('.abas button').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+        render();
+      });
+    });
+    render();
+  }
+
+  function falhar(erro) {
+    var c = document.getElementById('conteudo');
+    c.innerHTML = '';
+    c.appendChild(el('div', { classe: 'carregando', texto: 'Não foi possível carregar os dados: ' + (erro && erro.message ? erro.message : erro) }));
+  }
+
+  if (typeof google !== 'undefined' && google.script && google.script.run) {
+    google.script.run.withSuccessHandler(iniciar).withFailureHandler(falhar).obterDados();
+  } else if (typeof gerarDadosFicticios === 'function') {
+    iniciar(gerarDadosFicticios()); // versão de demonstração, fora do Apps Script
+  } else {
+    falhar('abra pelo Apps Script ou pela versão de demonstração.');
+  }
+})();
+</script>
+</body>
+</html>
